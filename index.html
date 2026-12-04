@@ -152,12 +152,12 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
     if (running && $('status').textContent.startsWith('Cliquez')) status(center.ready ? 'Clignez des yeux' : 'Centrage… regardez l\'écran');
   }, { passive: true });
 }
-// Réverbe réglable : réponse impulsionnelle stéréo (bruit décroissant, ~1,8 s) mélangée au son direct ; 25 % par défaut
+// Réverbe réglable : réponse impulsionnelle stéréo (bruit décroissant, ~0,9 s) mélangée au son direct ; 25 % par défaut
 let revSend = null, revAmount = 0.25;
 function reverbBus(a) {
   if (!revSend) {
-    const n = Math.floor(a.sampleRate * 1.8), ir = a.createBuffer(2, n, a.sampleRate);
-    for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.5); }
+    const n = Math.floor(a.sampleRate * 0.9), ir = a.createBuffer(2, n, a.sampleRate);
+    for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { lp += (0.6 - 0.45 * i / n) * ((Math.random() * 2 - 1) - lp); x[i] = i < 0.02 * a.sampleRate ? 0 : 1.6 * lp * Math.pow(1 - i / n, 2.5); } }   // salle courte, sombre, léger retard initial
     const conv = a.createConvolver(); conv.buffer = ir;
     revSend = a.createGain(); revSend.gain.value = revAmount * 0.8;
     revSend.connect(conv); conv.connect(a.destination);
