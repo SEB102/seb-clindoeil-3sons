@@ -93,6 +93,7 @@
     <div class="row"><span>Seuil regard <b id="thgV">0.20</b></span><input type="range" id="thg" min="0.1" max="0.9" step="0.01" value="0.2"></div>
     <div class="row"><span>Volume <b id="volV">0.80</b></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></div>
     <div class="row"><span>Réverbe <b id="revV">25 %</b></span><input type="range" id="rev" min="0" max="1" step="0.01" value="0.25" title="Quantité de réverbération (0 = aucune)"></div>
+    <div class="row"><span>Salle</span><select id="room"><option value="salle">Salle de musique de chambre</option><option value="concert">Salle de concert</option><option value="theatre">Théâtre d'été</option></select></div>
 
     <div id="slots"></div>
   </div>
@@ -101,7 +102,7 @@
 <footer>
   SEB-CLINDOEIL 3 SONS · Sébastien Gay · Novembre 2026 · <a href="MODE-D-EMPLOI.html" target="_blank" rel="noopener">Mode d'emploi</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>
   Détection : <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener">MediaPipe Face Landmarker</a> par Google (<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>)
-</footer>
+<br>Salles de réverbération : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (Université de musique de Detmold, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés)</footer>
 
 <script src="clindoeil-core.js"></script>
 <script type="module">
@@ -153,12 +154,17 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
   }, { passive: true });
 }
 // Réverbe réglable : réponse impulsionnelle stéréo (bruit décroissant, ~0,9 s) mélangée au son direct ; 25 % par défaut
-let revSend = null, revAmount = 0.25;
+let revSend = null, revConv = null, revAmount = 0.25;
+function chargerSalle() {   // vraie réponse de salle ; en cas d'échec on garde le bruit décroissant de secours
+  if (!revConv) return; const r = $('room').value, a = revConv.context;
+  try { localStorage.setItem('seb-salle', r); } catch (e) {}
+  fetch('ir-' + r + '.wav').then(x => x.arrayBuffer()).then(b => a.decodeAudioData(b)).then(buf => { revConv.buffer = buf; }).catch(() => {});
+}
 function reverbBus(a) {
   if (!revSend) {
     const n = Math.floor(a.sampleRate * 0.9), ir = a.createBuffer(2, n, a.sampleRate);
     for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { lp += (0.6 - 0.45 * i / n) * ((Math.random() * 2 - 1) - lp); x[i] = i < 0.02 * a.sampleRate ? 0 : 1.6 * lp * Math.pow(1 - i / n, 2.5); } }   // salle courte, sombre, léger retard initial
-    const conv = a.createConvolver(); conv.buffer = ir;
+    const conv = a.createConvolver(); conv.buffer = ir; revConv = conv; chargerSalle();
     revSend = a.createGain(); revSend.gain.value = revAmount * 0.8;
     revSend.connect(conv); conv.connect(a.destination);
   }
@@ -219,6 +225,8 @@ for (const key of Object.keys(slots)) {
 $('mode').onchange = e => { mode = e.target.value; det.reset(); };
 $('th').oninput = e => { const v = +e.target.value; det.high = v; det.low = v * 0.6; $('thV').textContent = v.toFixed(2); };
 $('thg').oninput = e => { const v = +e.target.value; for (const d of [detGL, detGR]) { d.high = v; d.low = v * 0.6; } $('thgV').textContent = v.toFixed(2); };
+try { const s = localStorage.getItem('seb-salle'); if (s && $('room').querySelector('option[value="' + s + '"]')) $('room').value = s; } catch (e) {}
+$('room').onchange = chargerSalle;
 $('rev').oninput = () => { revAmount = +$('rev').value; $('revV').textContent = Math.round(revAmount * 100) + ' %'; if (revSend) revSend.gain.value = revAmount * 0.8; try { localStorage.setItem('seb-reverbe-SEB-CLINDOEIL_3SONS', $('rev').value); } catch (e) {} };
 try { const v = parseFloat(localStorage.getItem('seb-reverbe-SEB-CLINDOEIL_3SONS')); if (isFinite(v)) { $('rev').value = Math.max(0, Math.min(1, v)); $('rev').oninput(); } } catch (e) {}
 $('vol').oninput = e => { volume = +e.target.value; $('volV').textContent = volume.toFixed(2); };
